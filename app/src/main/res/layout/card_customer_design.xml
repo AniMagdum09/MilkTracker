@@ -1,57 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:layout_margin="10dp"
-    app:cardCornerRadius="15dp"
-    app:cardElevation="8dp">
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:layout_marginBottom="8dp" android:elevation="4dp" android:padding="12dp">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="20dp"
-        android:background="#F0F8FF">
+    <LinearLayout android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical">
 
-        <TextView
-            android:id="@+id/txtClientName"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Customer Name"
-            android:textSize="22sp"
-            android:textStyle="bold"
-            android:textColor="#333333"/>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginTop="10dp">
-
-            <TextView
-                android:id="@+id/txtName"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Name"
-                android:textSize="18sp"
-                android:textStyle="bold"/>
-
-            <TextView
-                android:id="@+id/txtRate"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Rate: 60"
-                android:layout_marginTop="4dp"/>
+        <LinearLayout android:orientation="vertical" android:layout_weight="1" android:layout_width="0dp" android:layout_height="wrap_content">
+            <TextView android:id="@+id/tvName" android:textSize="18sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/tvRate" android:textSize="14sp"/>
         </LinearLayout>
 
-        <Button
-            android:id="@+id/btnAddMilk"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="15dp"
-            android:text="+ Add 1 Liter Today"
-            android:backgroundTint="#2196F3"/>
-
+        <ImageButton android:id="@+id/btnMore" android:layout_width="40dp" android:layout_height="40dp"
+            android:src="@android:drawable/ic_menu_more" android:contentDescription="more"/>
     </LinearLayout>
 </androidx.cardview.widget.CardView>
