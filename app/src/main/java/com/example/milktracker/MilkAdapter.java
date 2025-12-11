@@ -1,6 +1,7 @@
 package com.example.milktracker;
 
 import android.content.Context;
+import android.content.Intent;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -31,8 +32,16 @@ public class MilkAdapter extends RecyclerView.Adapter<MilkAdapter.ViewHolder> {
     @Override
     public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
         CustomerModel customer = list.get(position);
+
         holder.txtName.setText(customer.getName());
-        holder.txtRate.setText("Rate: " + customer.getRate());
+        holder.txtRate.setText("Rate: ₹" + customer.getRate());
+
+        holder.itemView.setOnClickListener(v -> {
+            Intent intent = new Intent(context, CustomerDetailActivity.class);
+            intent.putExtra("ID", customer.getId());
+            intent.putExtra("NAME", customer.getName());
+            context.startActivity(intent);
+        });
     }
 
     @Override

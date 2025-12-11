@@ -24,36 +24,47 @@ public class CustomerDetailActivity extends AppCompatActivity {
 
         db = new DatabaseHelper(this);
 
-        // Get data passed from the Main Activity
+        // Get Intent Data
         customerId = getIntent().getIntExtra("ID", -1);
         customerName = getIntent().getStringExtra("NAME");
 
         // Link UI
         txtName = findViewById(R.id.detailName);
         txtRate = findViewById(R.id.detailRate);
-        txtBill = findViewById(R.id.txtTotalBill);
+        txtBill = findViewById(R.id.txtTotalBill); // Make sure ID matches XML
         inputMilk = findViewById(R.id.inputMilkQuantity);
         btnSave = findViewById(R.id.btnSaveEntry);
 
-        // Setup Screen
+        // Setup basic info
         txtName.setText(customerName);
         int currentRate = db.getRate(customerId);
         txtRate.setText("Current Rate: ₹" + currentRate + " / Liter");
 
-        // Save Button Logic
+        // 1. LOAD INITIAL BILL
+        updateBillUI();
+
+        // 2. SAVE BUTTON LOGIC
         btnSave.setOnClickListener(v -> {
             String qtyStr = inputMilk.getText().toString();
 
-            if(!qtyStr.isEmpty()){
+            if (!qtyStr.isEmpty()) {
                 double qty = Double.parseDouble(qtyStr);
                 double price = qty * currentRate;
 
-                // Save to Internal Database
                 db.addMilkEntry(customerId, qty, price);
 
-                Toast.makeText(this, "Saved " + qty + " Liters!", Toast.LENGTH_SHORT).show();
-                inputMilk.setText(""); // Clear input
+                Toast.makeText(this, "Added " + qty + " Liters", Toast.LENGTH_SHORT).show();
+                inputMilk.setText("");
+
+                // 3. Refresh Bill immediately after saving
+                updateBillUI();
             }
         });
+    }
+
+    // Helper method to keep code clean
+    private void updateBillUI() {
+        double total = db.getTotalBill(customerId);
+        txtBill.setText("Total Bill: ₹" + total);
     }
 }

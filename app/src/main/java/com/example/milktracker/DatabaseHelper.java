@@ -49,15 +49,35 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         db.insert(TABLE_CUSTOMERS, null, values);
     }
 
-    // 2. Add Milk Entry
+    // Update this method to save Readable Date
     public void addMilkEntry(int customerId, double liters, double price) {
         SQLiteDatabase db = this.getWritableDatabase();
         ContentValues values = new ContentValues();
+
+        // Get simple date format (YYYY-MM-DD)
+        String currentDate = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(new java.util.Date());
+
         values.put("customer_id", customerId);
-        values.put("date", String.valueOf(System.currentTimeMillis())); // Saves current time
+        values.put("date", currentDate);
         values.put("liters", liters);
         values.put("price", price);
-        db.insert(TABLE_TRANSACTIONS, null, values);
+
+        db.insert("transactions", null, values);
+    }
+
+    // NEW METHOD: Calculate Total Bill for a Customer
+    public double getTotalBill(int customerId) {
+        SQLiteDatabase db = this.getReadableDatabase();
+        double total = 0;
+
+        // Sums up the 'price' column for this specific customer
+        Cursor cursor = db.rawQuery("SELECT SUM(price) FROM transactions WHERE customer_id = ?", new String[]{String.valueOf(customerId)});
+
+        if (cursor.moveToFirst()) {
+            total = cursor.getDouble(0);
+        }
+        cursor.close();
+        return total;
     }
 
     // 3. Get All Customers (For Home Screen)
