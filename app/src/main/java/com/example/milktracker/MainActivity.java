@@ -1,80 +1,188 @@
 package com.example.milktracker;
 
+import android.app.AlarmManager;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Intent;
-import android.database.Cursor;
+import android.content.SharedPreferences;
+import android.os.Build;
 import android.os.Bundle;
-import android.view.LayoutInflater;
 import android.view.View;
-import android.widget.EditText;
+import android.widget.Button;
+import android.widget.ImageButton;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.recyclerview.widget.LinearLayoutManager;
-import androidx.recyclerview.widget.RecyclerView;
-import com.google.android.material.floatingactionbutton.FloatingActionButton;
-import java.util.ArrayList;
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.Locale;
 
 public class MainActivity extends AppCompatActivity {
 
-    RecyclerView recyclerView;
-    MilkAdapter adapter;
-    ArrayList<CustomerModel> customerList;
-    DatabaseHelper db;
-    FloatingActionButton fab;
+    // UI Components
+    private TextView tvDate, tvGreeting, tvQuantity, tvTotalLiters, tvTotalBill;
+    private Button btnYes, btnNo;
+    private ImageButton btnPlus, btnMinus;
+    private LinearLayout layoutQuantity;
+
+    // Logic Variables
+    private double currentQuantity = 1.0;
+    private String todayDateString;
+    private MilkDatabaseHelper dbHelper;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        db = new DatabaseHelper(this);
-        recyclerView = findViewById(R.id.recyclerView);
-        fab = findViewById(R.id.fabAddCustomer);
+        // 1. Initialize Database
+        dbHelper = new MilkDatabaseHelper(this);
 
-        // Load Data from Database
-        loadCustomers();
+        // 2. Initialize Views and Date
+        initViews();
+        setupHeader();
+        createNotificationChannel(); // Setup Notifications
 
-        // FAB Click -> Show Dialog to Create New Customer
-        fab.setOnClickListener(v -> showAddCustomerDialog());
-    }
+        // 3. LOAD DATA
+        loadTodayData();
+        updateSummary();
 
-    private void loadCustomers() {
-        customerList = new ArrayList<>();
-        Cursor cursor = db.getAllCustomers();
-
-        if (cursor.getCount() > 0) {
-            while (cursor.moveToNext()) {
-                // Fetch ID, Name, Rate from DB
-                int id = cursor.getInt(0);
-                String name = cursor.getString(1);
-                int rate = cursor.getInt(2);
-                // Note: You need to update your CustomerModel to include 'id'
-                customerList.add(new CustomerModel(id, name, 0, rate));
-            }
-        }
-
-        adapter = new MilkAdapter(this, customerList);
-        recyclerView.setAdapter(adapter);
-        recyclerView.setLayoutManager(new LinearLayoutManager(this));
-    }
-
-    private void showAddCustomerDialog() {
-        // Pop up a window to ask for Name and Rate
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        View view = getLayoutInflater().inflate(R.layout.dialog_add_customer, null);
-        builder.setView(view);
-
-        EditText nameInput = view.findViewById(R.id.editName);
-        EditText rateInput = view.findViewById(R.id.editRate);
-
-        builder.setPositiveButton("Add", (dialog, which) -> {
-            String name = nameInput.getText().toString();
-            int rate = Integer.parseInt(rateInput.getText().toString());
-
-            db.addCustomer(name, rate); // Save to internal storage
-            loadCustomers(); // Refresh list
+        // --- BUTTON LISTENERS ---
+        btnNo.setOnClickListener(v -> {
+            layoutQuantity.setVisibility(View.GONE);
+            updateUISelection(false);
+            saveDataToDB("Absent", 0.0);
         });
-        builder.setNegativeButton("Cancel", null);
-        builder.create().show();
+
+        btnYes.setOnClickListener(v -> {
+            layoutQuantity.setVisibility(View.VISIBLE);
+            updateUISelection(true);
+            saveDataToDB("Received", currentQuantity);
+        });
+
+        btnPlus.setOnClickListener(v -> {
+            currentQuantity += 0.5;
+            tvQuantity.setText(currentQuantity + " L");
+            saveDataToDB("Received", currentQuantity);
+        });
+
+        btnMinus.setOnClickListener(v -> {
+            if (currentQuantity > 0.5) {
+                currentQuantity -= 0.5;
+                tvQuantity.setText(currentQuantity + " L");
+                saveDataToDB("Received", currentQuantity);
+            } else {
+                Toast.makeText(this, "Minimum is 0.5L", Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        // OPTIONAL: Add a temporary button to open Settings or Calendar
+        // You can add an icon in your XML header later
+        tvGreeting.setOnClickListener(v -> {
+            startActivity(new Intent(this, SettingsActivity.class));
+        });
+
+        tvTotalLiters.setOnClickListener(v -> {
+            startActivity(new Intent(this, CalendarActivity.class));
+        });
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        updateSummary(); // Refresh bill if price changed in settings
+    }
+
+    // --- HELPER METHODS ---
+
+    private void saveDataToDB(String status, double qty) {
+        boolean isInserted = dbHelper.addDailyRecord(todayDateString, status, qty);
+        if (isInserted) updateSummary();
+    }
+
+    private void loadTodayData() {
+        double savedQty = dbHelper.getQuantityForDate(todayDateString);
+        if (savedQty > 0) {
+            currentQuantity = savedQty;
+            tvQuantity.setText(currentQuantity + " L");
+            layoutQuantity.setVisibility(View.VISIBLE);
+            updateUISelection(true);
+        } else {
+            layoutQuantity.setVisibility(View.GONE);
+        }
+    }
+
+    private void updateSummary() {
+        double totalLiters = dbHelper.getTotalLiters();
+        double currentPrice = getPricePerLiter();
+        double totalBill = totalLiters * currentPrice;
+
+        tvTotalLiters.setText(totalLiters + " L");
+        tvTotalBill.setText("₹ " + String.format(Locale.getDefault(), "%.0f", totalBill));
+    }
+
+    private double getPricePerLiter() {
+        SharedPreferences prefs = getSharedPreferences("MilkPrefs", MODE_PRIVATE);
+        return prefs.getFloat("price_per_liter", 60.0f);
+    }
+
+    private void initViews() {
+        tvDate = findViewById(R.id.tvDate);
+        tvGreeting = findViewById(R.id.tvGreeting);
+        tvQuantity = findViewById(R.id.tvQuantity);
+        tvTotalLiters = findViewById(R.id.tvTotalLiters);
+        tvTotalBill = findViewById(R.id.tvTotalBill);
+        btnYes = findViewById(R.id.btnYes);
+        btnNo = findViewById(R.id.btnNo);
+        layoutQuantity = findViewById(R.id.layoutQuantity);
+        btnPlus = findViewById(R.id.btnPlus);
+        btnMinus = findViewById(R.id.btnMinus);
+    }
+
+    private void setupHeader() {
+        String displayDate = new SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(new Date());
+        tvDate.setText(displayDate);
+        todayDateString = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(new Date());
+    }
+
+    private void updateUISelection(boolean isYesSelected) {
+        if (isYesSelected) {
+            btnYes.setAlpha(1.0f);
+            btnNo.setAlpha(0.5f);
+        } else {
+            btnYes.setAlpha(0.5f);
+            btnNo.setAlpha(1.0f);
+        }
+    }
+
+    // --- NOTIFICATION LOGIC ---
+    private void createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            CharSequence name = "DailyReminder";
+            String description = "Reminds to log milk";
+            int importance = NotificationManager.IMPORTANCE_DEFAULT;
+            NotificationChannel channel = new NotificationChannel("milk_channel", name, importance);
+            channel.setDescription(description);
+            NotificationManager notificationManager = getSystemService(NotificationManager.class);
+            notificationManager.createNotificationChannel(channel);
+            scheduleDailyNotification();
+        }
+    }
+
+    private void scheduleDailyNotification() {
+        Intent intent = new Intent(this, ReminderBroadcast.class);
+        PendingIntent pendingIntent = PendingIntent.getBroadcast(this, 0, intent, PendingIntent.FLAG_IMMUTABLE);
+        AlarmManager alarmManager = (AlarmManager) getSystemService(ALARM_SERVICE);
+        Calendar calendar = Calendar.getInstance();
+        calendar.set(Calendar.HOUR_OF_DAY, 8);
+        calendar.set(Calendar.MINUTE, 0);
+        calendar.set(Calendar.SECOND, 0);
+        if (Calendar.getInstance().after(calendar)) {
+            calendar.add(Calendar.DAY_OF_MONTH, 1);
+        }
+        alarmManager.setRepeating(AlarmManager.RTC_WAKEUP, calendar.getTimeInMillis(), AlarmManager.INTERVAL_DAY, pendingIntent);
     }
 }
