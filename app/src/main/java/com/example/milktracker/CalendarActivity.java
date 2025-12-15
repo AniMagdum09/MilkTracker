@@ -29,6 +29,16 @@ public class CalendarActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+//        customerId = getIntent().getIntExtra("CUSTOMER_ID", -1);
+//        customerRate = getIntent().getIntExtra("CUSTOMER_RATE", 60);
+//        String name = getIntent().getStringExtra("CUSTOMER_NAME");
+
+        if (customerId == -1) {
+            Toast.makeText(this, "Invalid customer", Toast.LENGTH_SHORT).show();
+            finish();
+            return;
+        }
+
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_calendar);
 
@@ -101,7 +111,8 @@ public class CalendarActivity extends AppCompatActivity {
         }
         float totalCost = totalLiters * customerRate;
         tvTotalLiters.setText(String.format("%.1f L", totalLiters));
-        tvTotalAmount.setText("₹ " + (int)totalCost);
+        tvTotalAmount.setText(String.format(Locale.getDefault(), "₹ %.2f", totalCost));
+
     }
 
     private void showEntryDialog(String date, MilkDatabaseHelper.DailyRecord record) {

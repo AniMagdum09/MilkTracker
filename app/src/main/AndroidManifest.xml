@@ -29,7 +29,7 @@
         <activity android:name=".SettingsActivity" />
         <activity android:name=".CalendarActivity" />
 
-        <activity android:name=".CustomerDetailActivity" />
+<!--        <activity android:name=".CustomerDetailActivity" />-->
 
         <receiver android:name=".ReminderBroadcast" />
 

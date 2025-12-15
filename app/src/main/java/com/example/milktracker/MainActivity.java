@@ -72,6 +72,7 @@ public class MainActivity extends AppCompatActivity {
         customerList = db.getAllCustomers();
         adapter = new CustomerAdapter(this, customerList, db);
         recyclerView.setAdapter(adapter);
+        recyclerView.setLayoutManager(new LinearLayoutManager(this));
     }
 
     private void showAddCustomerDialog() {
