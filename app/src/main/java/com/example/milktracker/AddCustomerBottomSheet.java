@@ -1,4 +1,4 @@
-package com.example.milktracker; // Don't forget this!
+package com.example.milktracker;
 
 import android.os.Bundle;
 import android.view.LayoutInflater;
@@ -13,9 +13,9 @@ import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
 
 public class AddCustomerBottomSheet extends BottomSheetDialogFragment {
 
-    DatabaseHelper db;
+    // Use the correct Database class
+    MilkDatabaseHelper db;
 
-    // Interface to tell MainActivity "Hey, I added someone! Refresh the list!"
     public interface OnCustomerAddedListener {
         void onCustomerAdded();
     }
@@ -31,14 +31,13 @@ public class AddCustomerBottomSheet extends BottomSheetDialogFragment {
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
         View view = inflater.inflate(R.layout.layout_add_customer, container, false);
 
-        db = new DatabaseHelper(getContext());
+        // *** FIX IS HERE: Use MilkDatabaseHelper, not DatabaseHelper ***
+        db = new MilkDatabaseHelper(getContext());
 
-        // Find Views (Matches layout_add_customer.xml)
         EditText etName = view.findViewById(R.id.etName);
         EditText etRate = view.findViewById(R.id.etRate);
         Button btnAdd = view.findViewById(R.id.btnAddCustomer);
 
-        // Handle Click
         btnAdd.setOnClickListener(v -> {
             String name = etName.getText().toString().trim();
             String rateStr = etRate.getText().toString().trim();
@@ -48,23 +47,18 @@ public class AddCustomerBottomSheet extends BottomSheetDialogFragment {
                 return;
             }
 
-            // 1. Save to Database
+            // Save to Database
             db.addCustomer(name, Integer.parseInt(rateStr));
 
-            // 2. Notify MainActivity to refresh
+            // Refresh MainActivity list
             if (listener != null) {
                 listener.onCustomerAdded();
             }
 
             Toast.makeText(getContext(), "Customer Added!", Toast.LENGTH_SHORT).show();
-            dismiss(); // Close the sheet
+            dismiss();
         });
 
         return view;
-    }
-
-    @Override
-    public int getTheme() {
-        return com.google.android.material.R.style.Theme_Design_BottomSheetDialog;
     }
 }

@@ -1,20 +1,31 @@
 package com.example.milktracker;
 
+import android.app.AlertDialog;
 import android.os.Bundle;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.widget.Button;
+import android.widget.EditText;
 import android.widget.TextView;
+import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
-import java.time.YearMonth; // Requires API 26+ (Android 8.0)
-import java.time.format.DateTimeFormatter;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.HashMap;
+import java.util.Locale;
 
 public class CalendarActivity extends AppCompatActivity {
 
     private RecyclerView recyclerView;
-    private TextView tvMonthTitle;
+    private TextView tvMonthTitle, tvTotalLiters, tvTotalAmount;
+    private View btnPrev, btnNext;
     private MilkDatabaseHelper dbHelper;
+    private int customerId;
+    private int customerRate;
+    private Calendar currentCal;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -22,52 +33,117 @@ public class CalendarActivity extends AppCompatActivity {
         setContentView(R.layout.activity_calendar);
 
         dbHelper = new MilkDatabaseHelper(this);
+
         recyclerView = findViewById(R.id.recyclerViewCalendar);
         tvMonthTitle = findViewById(R.id.tvMonthTitle);
+        tvTotalLiters = findViewById(R.id.tvTotalLiters);
+        tvTotalAmount = findViewById(R.id.tvTotalAmount);
+        btnPrev = findViewById(R.id.btnPrevMonth);
+        btnNext = findViewById(R.id.btnNextMonth);
 
-        // Setup Grid: 7 Columns (Sun-Sat)
+        customerId = getIntent().getIntExtra("CUSTOMER_ID", -1);
+        String name = getIntent().getStringExtra("CUSTOMER_NAME");
+        customerRate = getIntent().getIntExtra("CUSTOMER_RATE", 60);
+
+//        if (name != null) getSupportActionBar().setTitle(name);
+
         recyclerView.setLayoutManager(new GridLayoutManager(this, 7));
 
-        // Generate Calendar for Current Month
-        // NOTE: For older Android versions, use `Calendar` class instead of `YearMonth`
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            YearMonth currentMonth = YearMonth.now();
-            setupCalendar(currentMonth);
-        }
+        currentCal = Calendar.getInstance();
+        currentCal.set(Calendar.DAY_OF_MONTH, 1);
+        setupCalendar();
+
+        btnPrev.setOnClickListener(v -> {
+            currentCal.add(Calendar.MONTH, -1);
+            setupCalendar();
+        });
+
+        btnNext.setOnClickListener(v -> {
+            currentCal.add(Calendar.MONTH, 1);
+            setupCalendar();
+        });
     }
 
-    private void setupCalendar(java.time.YearMonth yearMonth) {
-        // 1. Set Title
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("MMMM yyyy");
-        tvMonthTitle.setText(yearMonth.format(formatter));
+    private void setupCalendar() {
+        SimpleDateFormat sdf = new SimpleDateFormat("MMMM yyyy", Locale.getDefault());
+        tvMonthTitle.setText(sdf.format(currentCal.getTime()));
 
-        // 2. Calculate Days
         ArrayList<String> daysOfMonth = new ArrayList<>();
+        Calendar tempCal = (Calendar) currentCal.clone();
+        tempCal.set(Calendar.DAY_OF_MONTH, 1);
 
-        // Get first day of the week (1 = Mon, 7 = Sun) -> Convert to Sun=1 index
-        int dayOfWeek = yearMonth.atDay(1).getDayOfWeek().getValue();
-        // Adjust for Sunday start (Java Time starts Mon, Android Calendar usually Sun)
-        // If Mon(1), we need 1 blank space (Sun). If Sun(7), we need 0.
-        int blankSpaces = (dayOfWeek == 7) ? 0 : dayOfWeek;
+        int dayOfWeek = tempCal.get(Calendar.DAY_OF_WEEK);
+        int blankSpaces = dayOfWeek - 1;
 
-        // Add Blank Spaces
-        for (int i = 0; i < blankSpaces; i++) {
-            daysOfMonth.add("");
-        }
+        for (int i = 0; i < blankSpaces; i++) daysOfMonth.add("");
 
-        // Add Actual Days
-        int daysInMonthCount = yearMonth.lengthOfMonth();
-        for (int i = 1; i <= daysInMonthCount; i++) {
-            daysOfMonth.add(String.valueOf(i));
-        }
+        int maxDays = currentCal.getActualMaximum(Calendar.DAY_OF_MONTH);
+        for (int i = 1; i <= maxDays; i++) daysOfMonth.add(String.valueOf(i));
 
-        // 3. Fetch Data from DB
-        // Format "2025-12"
-        String queryDate = yearMonth.toString();
-        HashMap<String, MilkDatabaseHelper.DailyRecord> records = dbHelper.getMonthRecords(queryDate);
+        SimpleDateFormat dbFormat = new SimpleDateFormat("yyyy-MM", Locale.getDefault());
+        String queryDate = dbFormat.format(currentCal.getTime());
 
-        // 4. Set Adapter
-        CalendarAdapter adapter = new CalendarAdapter(daysOfMonth, records, queryDate);
+        HashMap<String, MilkDatabaseHelper.DailyRecord> records = dbHelper.getMonthRecords(customerId, queryDate);
+        calculateBill(records);
+
+        CalendarAdapter adapter = new CalendarAdapter(daysOfMonth, records, queryDate, (date, currentRecord) -> {
+            showEntryDialog(date, currentRecord);
+        });
         recyclerView.setAdapter(adapter);
+    }
+
+    private void calculateBill(HashMap<String, MilkDatabaseHelper.DailyRecord> records) {
+        float totalLiters = 0;
+        for (MilkDatabaseHelper.DailyRecord rec : records.values()) {
+            if (!"Absent".equals(rec.status)) {
+                totalLiters += rec.quantity;
+            }
+        }
+        float totalCost = totalLiters * customerRate;
+        tvTotalLiters.setText(String.format("%.1f L", totalLiters));
+        tvTotalAmount.setText("₹ " + (int)totalCost);
+    }
+
+    private void showEntryDialog(String date, MilkDatabaseHelper.DailyRecord record) {
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        View view = LayoutInflater.from(this).inflate(R.layout.dialog_daily_entry, null);
+        builder.setView(view);
+        AlertDialog dialog = builder.create();
+
+        TextView tvDate = view.findViewById(R.id.tvDialogDate);
+        EditText etQty = view.findViewById(R.id.etDialogQty);
+        Button btnSave = view.findViewById(R.id.btnSave);
+        Button btnAbsent = view.findViewById(R.id.btnMarkAbsent);
+        Button btnDelete = view.findViewById(R.id.btnDeleteRecord);
+
+        tvDate.setText(date);
+
+        if (record != null) {
+            etQty.setText(String.valueOf(record.quantity));
+        }
+
+        btnSave.setOnClickListener(v -> {
+            String qtyStr = etQty.getText().toString();
+            if (!qtyStr.isEmpty()) {
+                dbHelper.saveDailyRecord(customerId, date, Float.parseFloat(qtyStr), "Delivered");
+                setupCalendar();
+                dialog.dismiss();
+            }
+        });
+
+        btnAbsent.setOnClickListener(v -> {
+            dbHelper.saveDailyRecord(customerId, date, 0, "Absent");
+            setupCalendar();
+            dialog.dismiss();
+        });
+
+        btnDelete.setOnClickListener(v -> {
+            dbHelper.deleteDailyRecord(customerId, date);
+            setupCalendar();
+            dialog.dismiss();
+            Toast.makeText(this, "Cleared", Toast.LENGTH_SHORT).show();
+        });
+
+        dialog.show();
     }
 }

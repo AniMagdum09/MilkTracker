@@ -5,127 +5,129 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
+import java.util.ArrayList;
+import java.util.HashMap;
 
 public class MilkDatabaseHelper extends SQLiteOpenHelper {
 
-    // Database Info
-    private static final String DATABASE_NAME = "MilkTracker.db";
+    private static final String DATABASE_NAME = "MilkBusiness.db";
     private static final int DATABASE_VERSION = 1;
 
-    // Table Info
-    private static final String TABLE_NAME = "milk_records";
-    private static final String COL_ID = "id";
-    private static final String COL_DATE = "date";
-    private static final String COL_STATUS = "status";
-    private static final String COL_QUANTITY = "quantity";
+    // Tables
+    private static final String TABLE_CUSTOMERS = "customers";
+    private static final String TABLE_RECORDS = "records";
 
-    // Constructor
     public MilkDatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
     }
 
-    // 1. Create the Table (Runs only once when app is installed)
     @Override
     public void onCreate(SQLiteDatabase db) {
-        String createTable = "CREATE TABLE " + TABLE_NAME + " (" +
-                COL_ID + " INTEGER PRIMARY KEY AUTOINCREMENT, " +
-                COL_DATE + " TEXT UNIQUE, " +
-                COL_STATUS + " TEXT, " +
-                COL_QUANTITY + " REAL)";
-        db.execSQL(createTable);
+        db.execSQL("CREATE TABLE " + TABLE_CUSTOMERS + " (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, rate INTEGER)");
+        db.execSQL("CREATE TABLE " + TABLE_RECORDS + " (id INTEGER PRIMARY KEY AUTOINCREMENT, customer_id INTEGER, date TEXT, quantity REAL, status TEXT)");
     }
 
-    // 2. Upgrade the Table (Runs if you change DATABASE_VERSION)
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        db.execSQL("DROP TABLE IF EXISTS " + TABLE_NAME);
+        db.execSQL("DROP TABLE IF EXISTS " + TABLE_CUSTOMERS);
+        db.execSQL("DROP TABLE IF EXISTS " + TABLE_RECORDS);
         onCreate(db);
     }
 
-    // --- METHOD: Insert or Update Daily Record ---
-    // We use "replace" logic: If data for today exists, update it. If not, insert new.
-    public boolean addDailyRecord(String date, String status, double quantity) {
+    // --- CUSTOMER METHODS ---
+    public void addCustomer(String name, int rate) {
         SQLiteDatabase db = this.getWritableDatabase();
         ContentValues values = new ContentValues();
-
-        values.put(COL_DATE, date);
-        values.put(COL_STATUS, status);
-        values.put(COL_QUANTITY, quantity);
-
-        // insertWithOnConflict ensures we don't get duplicate rows for the same date
-        long result = db.insertWithOnConflict(TABLE_NAME, null, values, SQLiteDatabase.CONFLICT_REPLACE);
-
-        // If result is -1, insertion failed
-        return result != -1;
+        values.put("name", name);
+        values.put("rate", rate);
+        db.insert(TABLE_CUSTOMERS, null, values);
     }
 
-    // --- METHOD: Get Record for a Specific Date ---
-    // Use this to check if we already logged milk for "today" when app opens
-    public double getQuantityForDate(String date) {
+    public void updateCustomer(int id, String name, int rate) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        ContentValues values = new ContentValues();
+        values.put("name", name);
+        values.put("rate", rate);
+        db.update(TABLE_CUSTOMERS, values, "id=?", new String[]{String.valueOf(id)});
+    }
+
+    public void deleteCustomer(int id) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        db.delete(TABLE_CUSTOMERS, "id=?", new String[]{String.valueOf(id)});
+        db.delete(TABLE_RECORDS, "customer_id=?", new String[]{String.valueOf(id)});
+    }
+
+    public ArrayList<CustomerModel> getAllCustomers() {
+        ArrayList<CustomerModel> list = new ArrayList<>();
         SQLiteDatabase db = this.getReadableDatabase();
-        double quantity = 0.0; // Default if not found
-
-        // Query: SELECT quantity FROM milk_records WHERE date = '2025-12-14'
-        Cursor cursor = db.query(TABLE_NAME, new String[]{COL_QUANTITY},
-                COL_DATE + "=?", new String[]{date}, null, null, null);
-
-        if (cursor != null && cursor.moveToFirst()) {
-            quantity = cursor.getDouble(0); // Get the first column result
-            cursor.close();
-        }
-        return quantity;
-    }
-
-    // --- METHOD: Get Total Liters (For Summary Card) ---
-    public double getTotalLiters() {
-        SQLiteDatabase db = this.getReadableDatabase();
-        double total = 0.0;
-
-        // Query: SELECT SUM(quantity) FROM milk_records
-        Cursor cursor = db.rawQuery("SELECT SUM(" + COL_QUANTITY + ") FROM " + TABLE_NAME, null);
-
-        if (cursor.moveToFirst()) {
-            total = cursor.getDouble(0);
-        }
-        cursor.close();
-        return total;
-    }
-
-    // Add inside MilkDatabaseHelper.java
-
-    // Model class to hold query results (Paste this inside or outside the helper)
-    public static class DailyRecord {
-        public String date;
-        public String status;
-        public double quantity;
-
-        public DailyRecord(String date, String status, double quantity) {
-            this.date = date;
-            this.status = status;
-            this.quantity = quantity;
-        }
-    }
-
-    // Method to get a Map of "Day -> Record" for efficient lookup
-    public java.util.HashMap<String, DailyRecord> getMonthRecords(String yyyyMM) {
-        java.util.HashMap<String, DailyRecord> map = new java.util.HashMap<>();
-        SQLiteDatabase db = this.getReadableDatabase();
-
-        // Query: Select * where date starts with "2025-12"
-        Cursor cursor = db.rawQuery("SELECT * FROM " + TABLE_NAME +
-                " WHERE " + COL_DATE + " LIKE ?", new String[]{yyyyMM + "%"});
-
+        Cursor cursor = db.rawQuery("SELECT * FROM " + TABLE_CUSTOMERS, null);
         if (cursor.moveToFirst()) {
             do {
-                String date = cursor.getString(cursor.getColumnIndexOrThrow(COL_DATE));
-                String status = cursor.getString(cursor.getColumnIndexOrThrow(COL_STATUS));
-                double qty = cursor.getDouble(cursor.getColumnIndexOrThrow(COL_QUANTITY));
-
-                // Map Key: "2025-12-14", Value: Record Object
-                map.put(date, new DailyRecord(date, status, qty));
+                list.add(new CustomerModel(cursor.getInt(0), cursor.getString(1), cursor.getInt(2)));
             } while (cursor.moveToNext());
         }
         cursor.close();
-        return map;
+        return list;
+    }
+
+    // --- CALENDAR & RECORD METHODS ---
+
+    // 1. SAVE OR UPDATE RECORD
+    public void saveDailyRecord(int customerId, String date, float quantity, String status) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        ContentValues values = new ContentValues();
+        values.put("customer_id", customerId);
+        values.put("date", date);
+        values.put("quantity", quantity);
+        values.put("status", status);
+
+        Cursor cursor = db.rawQuery("SELECT id FROM " + TABLE_RECORDS + " WHERE customer_id=? AND date=?", new String[]{String.valueOf(customerId), date});
+
+        if (cursor.moveToFirst()) {
+            int id = cursor.getInt(0);
+            db.update(TABLE_RECORDS, values, "id=?", new String[]{String.valueOf(id)});
+        } else {
+            db.insert(TABLE_RECORDS, null, values);
+        }
+        cursor.close();
+    }
+
+    // 2. DELETE RECORD
+    public void deleteDailyRecord(int customerId, String date) {
+        SQLiteDatabase db = this.getWritableDatabase();
+        db.delete(TABLE_RECORDS, "customer_id=? AND date=?", new String[]{String.valueOf(customerId), date});
+    }
+
+    // 3. GET MONTHLY RECORDS
+    public HashMap<String, DailyRecord> getMonthRecords(int customerId, String yearMonth) {
+        HashMap<String, DailyRecord> records = new HashMap<>();
+        SQLiteDatabase db = this.getReadableDatabase();
+
+        String query = "SELECT * FROM " + TABLE_RECORDS + " WHERE customer_id=? AND date LIKE ?";
+        Cursor cursor = db.rawQuery(query, new String[]{String.valueOf(customerId), yearMonth + "%"});
+
+        if (cursor.moveToFirst()) {
+            do {
+                String date = cursor.getString(2);
+                float qty = cursor.getFloat(3);
+                String status = cursor.getString(4);
+                records.put(date, new DailyRecord(date, qty, status));
+            } while (cursor.moveToNext());
+        }
+        cursor.close();
+        return records;
+    }
+
+    // 4. INNER CLASS FOR DATA (Fixed missing symbol error)
+    public static class DailyRecord {
+        public String date;
+        public float quantity;
+        public String status;
+
+        public DailyRecord(String date, float quantity, String status) {
+            this.date = date;
+            this.quantity = quantity;
+            this.status = status;
+        }
     }
 }

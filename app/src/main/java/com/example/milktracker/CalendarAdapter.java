@@ -13,14 +13,21 @@ import java.util.HashMap;
 
 public class CalendarAdapter extends RecyclerView.Adapter<CalendarAdapter.CalendarViewHolder> {
 
-    private final ArrayList<String> daysOfMonth; // List of day strings ("1", "2", "", etc.)
-    private final HashMap<String, MilkDatabaseHelper.DailyRecord> records; // DB Data
-    private final String currentYearMonth; // "2025-12"
+    private final ArrayList<String> daysOfMonth;
+    private final HashMap<String, MilkDatabaseHelper.DailyRecord> records;
+    private final String currentYearMonth;
+    private final OnDayClickListener listener; // Click Listener
 
-    public CalendarAdapter(ArrayList<String> days, HashMap<String, MilkDatabaseHelper.DailyRecord> records, String yyyyMM) {
+    // Interface to send click back to Activity
+    public interface OnDayClickListener {
+        void onDayClick(String day, MilkDatabaseHelper.DailyRecord currentRecord);
+    }
+
+    public CalendarAdapter(ArrayList<String> days, HashMap<String, MilkDatabaseHelper.DailyRecord> records, String yyyyMM, OnDayClickListener listener) {
         this.daysOfMonth = days;
         this.records = records;
         this.currentYearMonth = yyyyMM;
+        this.listener = listener;
     }
 
     @NonNull
@@ -36,36 +43,40 @@ public class CalendarAdapter extends RecyclerView.Adapter<CalendarAdapter.Calend
         holder.tvDayNumber.setText(dayText);
 
         if (dayText.isEmpty()) {
-            // Hide everything for empty padding days
-            holder.imgDot.setVisibility(View.INVISIBLE);
-            holder.tvQty.setVisibility(View.GONE);
+            holder.itemView.setVisibility(View.INVISIBLE); // Hide empty slots
             return;
+        } else {
+            holder.itemView.setVisibility(View.VISIBLE);
         }
 
-        // Construct full date Key: "2025-12-05" (Handle single digit days padding)
+        // Generate Key: "2025-12-05"
         String dayPadded = dayText.length() == 1 ? "0" + dayText : dayText;
         String fullDate = currentYearMonth + "-" + dayPadded;
 
-        // Check if we have data for this day
-        if (records.containsKey(fullDate)) {
-            MilkDatabaseHelper.DailyRecord record = records.get(fullDate);
-            holder.imgDot.setVisibility(View.VISIBLE);
+        // Check Data
+        MilkDatabaseHelper.DailyRecord record = records.get(fullDate);
 
-            // LOGIC: Set Color based on data
+        if (record != null) {
+            holder.imgDot.setVisibility(View.VISIBLE);
             if ("Absent".equals(record.status)) {
                 holder.imgDot.setColorFilter(Color.RED);
+                holder.tvQty.setText("Ab");
+                holder.tvQty.setTextColor(Color.RED);
             } else {
-                // Received
-                holder.tvQty.setText(record.quantity + "");
-                holder.tvQty.setVisibility(View.VISIBLE);
-
-                // Green for standard (e.g. 1.0L), Yellow/Blue for changes if you want
                 holder.imgDot.setColorFilter(Color.parseColor("#2ECC71")); // Green
+                holder.tvQty.setText(record.quantity + "");
+                holder.tvQty.setTextColor(Color.DKGRAY);
             }
+            holder.tvQty.setVisibility(View.VISIBLE);
         } else {
-            // No data yet (Future dates or forgotten dates)
             holder.imgDot.setVisibility(View.INVISIBLE);
+            holder.tvQty.setVisibility(View.GONE);
         }
+
+        // Handle Click
+        holder.itemView.setOnClickListener(v -> {
+            listener.onDayClick(fullDate, record);
+        });
     }
 
     @Override
